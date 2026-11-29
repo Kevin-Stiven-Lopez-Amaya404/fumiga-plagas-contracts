@@ -1,0 +1,59 @@
+openapi: 3.1.0
+info:
+  title: Fumiga Plagas - iam
+  version: 0.1.0
+  description: Identidad y acceso. HU-ADM-001, HU-TEC-001, HU-CLI-001. Reglas RN-IAM-01..04.
+servers:
+  - url: http://localhost:8080/api/v1
+paths:
+  /auth/login:
+    post:
+      operationId: login
+      summary: Iniciar sesion (administrador, tecnico o cliente)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: Sesion iniciada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginResponse' }
+        '400':
+          description: Datos invalidos (VALIDATION_ERROR)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '401':
+          description: Credenciales invalidas o usuario no activo (IAM_INVALID_CREDENTIALS). Mismo mensaje siempre.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+components:
+  schemas:
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, minLength: 1 }
+    LoginResponse:
+      type: object
+      required: [accessToken, tokenType, expiresIn, role, fullName]
+      properties:
+        accessToken:
+          type: string
+          description: JWT HS256. Claims sub, role, name y, segun el rol, customerId o technicianId.
+        tokenType: { type: string, const: Bearer }
+        expiresIn: { type: integer, description: Segundos }
+        role: { type: string, enum: [ADMIN, TECHNICIAN, CUSTOMER] }
+        fullName: { type: string }
+    ErrorEnvelope:
+      type: object
+      required: [code, message, details]
+      properties:
+        code: { type: string, examples: [IAM_INVALID_CREDENTIALS, VALIDATION_ERROR] }
+        message: { type: string }
+        details: { type: array, items: { type: string } }
