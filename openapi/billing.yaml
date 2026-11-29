@@ -4,7 +4,7 @@ info:
   version: 0.1.0
   description: |
     Cuentas de cobro mensuales y pagos (fumiga-plagas-billing-service). HU-ADM-013. Reglas RN-BIL-01..05.
-    No es factura electronica DIAN (RN-BIL-03). IVA 19 % y 30 dias para pagar estan por confirmar (RN-BIL-04/05).
+    No es factura electronica DIAN (RN-BIL-03). IVA 19 % sobre la cuota y 30 dias para pagar (RN-BIL-04/05, confirmadas).
 servers:
   - url: http://localhost:8080/api/v1
 security:
