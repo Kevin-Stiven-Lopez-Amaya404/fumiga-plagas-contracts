@@ -1,0 +1,134 @@
+openapi: 3.1.0
+info:
+  title: Fumiga Plagas - billing
+  version: 0.1.0
+  description: |
+    Cuentas de cobro mensuales y pagos (fumiga-plagas-billing-service). HU-ADM-013. Reglas RN-BIL-01..05.
+    No es factura electronica DIAN (RN-BIL-03). IVA 19 % y 30 dias para pagar estan por confirmar (RN-BIL-04/05).
+servers:
+  - url: http://localhost:8080/api/v1
+security:
+  - bearer: []
+paths:
+  /billing/generate:
+    post:
+      operationId: generateInvoices
+      summary: Genera las cuentas del mes para los contratos vigentes (ADMIN). Repetir no duplica (RN-BIL-01).
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [period], properties: { period: { type: string, pattern: '^\d{4}-\d{2}$', examples: ['2026-11'] } } } } }
+      responses:
+        '201':
+          description: Resultado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  period: { type: string }
+                  created: { type: integer }
+                  numbers: { type: array, items: { type: string } }
+                  skipped: { type: array, items: { type: string }, description: 'Motivo por cliente omitido' }
+        '422': { description: 'BIL_FUTURE: no se factura un mes que no ha empezado', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /invoices:
+    get:
+      operationId: listInvoices
+      summary: Cuentas de cobro. ADMIN todas; CUSTOMER solo las suyas.
+      parameters:
+        - { name: period, in: query, schema: { type: string, examples: ['2026-11'] } }
+        - { name: customerId, in: query, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/Display' } }
+      responses:
+        '200': { description: Cuentas, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/InvoiceView' } } } } }
+  /invoices/{id}:
+    get:
+      operationId: getInvoice
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Cuenta con sus pagos
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  invoice: { $ref: '#/components/schemas/InvoiceView' }
+                  payments: { type: array, items: { $ref: '#/components/schemas/Payment' } }
+  /invoices/{id}/payments:
+    post:
+      operationId: registerPayment
+      summary: Registrar un pago, total o abono parcial (ADMIN). No puede superar el saldo.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amountCop, paidOn, method]
+              properties:
+                amountCop: { type: integer, minimum: 1 }
+                paidOn: { type: string, format: date }
+                method: { $ref: '#/components/schemas/Method' }
+                reference: { type: [string, 'null'] }
+      responses:
+        '200': { description: Cuenta actualizada, content: { application/json: { schema: { $ref: '#/components/schemas/InvoiceView' } } } }
+        '409': { description: 'BIL_VOID / BIL_PAID', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '422': { description: 'BIL_OVERPAID / BIL_AMOUNT / BIL_PAID_ON', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /invoices/{id}/void:
+    post:
+      operationId: voidInvoice
+      summary: Anular una cuenta SIN pagos (ADMIN)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string } } } } }
+      responses:
+        '200': { description: Anulada, content: { application/json: { schema: { $ref: '#/components/schemas/InvoiceView' } } } }
+        '409': { description: 'BIL_HAS_PAYMENTS', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+  schemas:
+    Display: { type: string, enum: [PENDING, PAID, OVERDUE, VOID], description: 'RN-BIL-02 (vencida desde el dia siguiente al vencimiento)' }
+    Method: { type: string, enum: [TRANSFER, CASH, CHECK, CARD] }
+    InvoiceView:
+      type: object
+      properties:
+        invoice:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            number: { type: string, examples: [FAC-2026-001] }
+            customerId: { type: string, format: uuid }
+            customerName: { type: string }
+            customerNit: { type: string }
+            planName: { type: [string, 'null'] }
+            period: { type: string, format: date, description: Primer dia del mes }
+            issuedOn: { type: string, format: date }
+            dueOn: { type: string, format: date }
+            subtotalCop: { type: integer }
+            taxCop: { type: integer }
+            totalCop: { type: integer }
+            status: { type: string, enum: [ISSUED, PAID, VOID] }
+            voidReason: { type: [string, 'null'] }
+        paidCop: { type: integer }
+        balanceCop: { type: integer }
+        display: { $ref: '#/components/schemas/Display' }
+    Payment:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        amountCop: { type: integer }
+        paidOn: { type: string, format: date }
+        method: { $ref: '#/components/schemas/Method' }
+        reference: { type: [string, 'null'] }
+    ErrorEnvelope:
+      type: object
+      required: [code, message, details]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        details: { type: array, items: { type: string } }

@@ -1,0 +1,41 @@
+openapi: 3.1.0
+info:
+  title: Fumiga Plagas - customers
+  version: 0.1.0
+  description: |
+    Clientes, sedes, contactos, planes, contratos y estaciones (fumiga-plagas-customers-service). HU-ADM-003..005. Reglas RN-CUS-*.
+    Solo ADMIN, salvo GET /customers/{id} que tambien acepta el rol SERVICE (documents lee NIT y vigencia del plan, ADR-005).
+    shortcut: rutas con esquemas minimos; completar al generar tipos con openapi-typescript.
+servers:
+  - url: http://localhost:8080/api/v1
+security:
+  - bearer: []
+paths:
+  /customers:
+    get:
+      operationId: searchCustomers
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string, enum: [ACTIVE, INACTIVE] } }
+        - { name: city, in: query, schema: { type: string } }
+      responses: { '200': { description: 'Resumen: id, nit, legalName, city, status, planName, siteCount' } }
+    post: { operationId: registerCustomer, summary: 'Cliente con sedes, contacto, plan y contrato (HU-ADM-003)', responses: { '201': { description: 'Creado: { id }' }, '409': { description: NIT repetido } } }
+  /customers/{id}:
+    get: { operationId: customerDetail, summary: 'customer, sites[{site, stationCount}], contacts, contract, plan', parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: OK } } }
+    patch: { operationId: updateCustomer, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '204': { description: Actualizado } } }
+  /customers/{id}/deactivate:
+    post: { operationId: deactivateCustomer, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '204': { description: Desactivado } } }
+  /customers/{id}/sites:
+    post: { operationId: addSite, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '201': { description: Sede creada } } }
+  /plans:
+    get: { operationId: listPlans, summary: 'Planes con frecuencia y vigencia del certificado', responses: { '200': { description: OK } } }
+  /sites/{siteId}/stations:
+    get: { operationId: listStations, parameters: [{ name: siteId, in: path, required: true, schema: { type: string, format: uuid } }], responses: { '200': { description: 'Estaciones con tipo EC/UV/TP, codigo, zona y QR' } } }
+    post: { operationId: addStation, parameters: [{ name: siteId, in: path, required: true, schema: { type: string, format: uuid } }], responses: { '201': { description: Creada } } }
+  /stations/{id}:
+    patch: { operationId: updateStation, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: Actualizada } } }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }

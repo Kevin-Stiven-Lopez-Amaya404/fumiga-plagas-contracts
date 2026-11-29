@@ -1,0 +1,153 @@
+openapi: 3.1.0
+info:
+  title: Fumiga Plagas - documents
+  version: 0.1.0
+  description: |
+    Certificados (fumiga-plagas-documents-service). HU-ADM-011, HU-ADM-014, HU-CLI-003, HU-PUB-001. Reglas RN-DOC-01..08.
+    El certificado se emite solo al recibir operations.order.finalized (ADR-005); /certificates/issue es la emision manual.
+servers:
+  - url: http://localhost:8080/api/v1
+security:
+  - bearer: []
+paths:
+  /certificates:
+    get:
+      operationId: listCertificates
+      summary: Certificados. ADMIN ve todos; CUSTOMER solo los de su empresa (el filtro customerId no amplia su alcance).
+      parameters:
+        - { name: customerId, in: query, schema: { type: string, format: uuid } }
+        - { name: from, in: query, schema: { type: string, format: date }, description: Fecha de servicio desde }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Certificados (mas recientes primero)
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/CertificateView' } } } }
+  /certificates/{id}:
+    get:
+      operationId: getCertificate
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Certificado con todo lo impreso
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  certificate: { $ref: '#/components/schemas/CertificateView' }
+                  snapshot: { type: object, description: 'Copia de lo impreso (RN-DOC-08): empresa, cliente, sede, servicio, resumen, estaciones, productos, firmas' }
+        '404': { $ref: '#/components/responses/Error' }
+  /certificates/{id}/pdf:
+    get:
+      operationId: getCertificatePdf
+      summary: PDF con QR de verificacion (RN-DOC-05)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: PDF, content: { application/pdf: { schema: { type: string, format: binary } } } }
+  /certificates/issue:
+    post:
+      operationId: issueCertificate
+      summary: Emision manual (ADMIN) de una orden finalizada sin certificado. Idempotente.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [orderId], properties: { orderId: { type: string, format: uuid } } } } }
+      responses:
+        '201': { description: Emitido (o el existente), content: { application/json: { schema: { $ref: '#/components/schemas/CertificateView' } } } }
+        '422': { description: 'DOC_ORDER_NOT_FINALIZED (RN-DOC-01)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /certificates/{id}/revoke:
+    post:
+      operationId: revokeCertificate
+      summary: Anular con motivo (ADMIN). La verificacion publica mostrara ANULADO.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string } } } } }
+      responses:
+        '200': { description: Anulado, content: { application/json: { schema: { $ref: '#/components/schemas/CertificateView' } } } }
+        '409': { $ref: '#/components/responses/Error' }
+  /public/certificates/{code}:
+    get:
+      operationId: verifyCertificate
+      summary: Verificacion publica del QR (HU-PUB-001). Sin sesion; sin datos sensibles.
+      security: []
+      parameters: [{ name: code, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200':
+          description: Resultado de la verificacion
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  number: { type: string }
+                  validity: { $ref: '#/components/schemas/Validity' }
+                  revokedReason: { type: [string, 'null'] }
+                  customerName: { type: string }
+                  siteName: { type: string }
+                  siteAddress: { type: string }
+                  serviceDate: { type: string, format: date }
+                  validUntil: { type: string, format: date }
+                  serviceType: { type: string }
+                  companyName: { type: string }
+                  companyNit: { type: string }
+                  technicalLead: { type: string }
+        '404': { description: 'No existe (posible certificado falso)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /settings/company:
+    get:
+      operationId: getCompanySettings
+      summary: Datos de la empresa (ADMIN, HU-ADM-014)
+      responses:
+        '200': { description: Datos, content: { application/json: { schema: { $ref: '#/components/schemas/CompanySettings' } } } }
+    put:
+      operationId: updateCompanySettings
+      summary: Cambia los datos que salen en los certificados NUEVOS (RN-DOC-06, RN-DOC-08)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CompanySettings' } } } }
+      responses:
+        '200': { description: Guardado, content: { application/json: { schema: { $ref: '#/components/schemas/CompanySettings' } } } }
+        '422': { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+  responses:
+    Error:
+      description: Error de negocio (DOC_*)
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+  schemas:
+    Validity: { type: string, enum: [VALID, EXPIRED, REVOKED] }
+    CertificateView:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string, examples: [CERT-2026-0001], description: RN-DOC-02 }
+        orderCode: { type: string }
+        orderId: { type: string, format: uuid }
+        customerId: { type: string, format: uuid }
+        customerName: { type: string }
+        siteName: { type: string }
+        serviceDate: { type: string, format: date }
+        validUntil: { type: string, format: date, description: 'Segun el plan (RN-DOC-03)' }
+        validity: { $ref: '#/components/schemas/Validity' }
+        revokedReason: { type: [string, 'null'] }
+        verificationUrl: { type: string, format: uri }
+    CompanySettings:
+      type: object
+      required: [companyName, nit, address, city, technicalLeadName, technicalLeadLicense]
+      properties:
+        companyName: { type: string }
+        nit: { type: string }
+        address: { type: string }
+        city: { type: string }
+        phone: { type: [string, 'null'] }
+        email: { type: [string, 'null'] }
+        sanitaryLicense: { type: [string, 'null'] }
+        technicalLeadName: { type: string }
+        technicalLeadLicense: { type: string }
+    ErrorEnvelope:
+      type: object
+      required: [code, message, details]
+      properties:
+        code: { type: string, examples: [DOC_ORDER_NOT_FINALIZED, DOC_CERTIFICATE_NOT_FOUND, DOC_ALREADY_REVOKED] }
+        message: { type: string }
+        details: { type: array, items: { type: string } }
