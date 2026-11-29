@@ -1,15 +1,20 @@
 openapi: 3.1.0
 info:
   title: Fumiga Plagas - iam
-  version: 0.1.0
-  description: Identidad y acceso. HU-ADM-001, HU-TEC-001, HU-CLI-001. Reglas RN-IAM-01..04.
+  version: 0.2.0
+  description: |
+    Identidad y acceso (fumiga-plagas-iam-service). HU-ADM-001, HU-ADM-002, HU-TEC-001, HU-CLI-001, HU-IAM-001.
+    Reglas RN-IAM-01..05. Alta con clave temporal mientras no haya correo (ADR-006).
 servers:
   - url: http://localhost:8080/api/v1
+security:
+  - bearer: []
 paths:
   /auth/login:
     post:
       operationId: login
       summary: Iniciar sesion (administrador, tecnico o cliente)
+      security: []
       requestBody:
         required: true
         content:
@@ -21,17 +26,103 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/LoginResponse' }
-        '400':
-          description: Datos invalidos (VALIDATION_ERROR)
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '400': { $ref: '#/components/responses/Invalid' }
         '401':
           description: Credenciales invalidas o usuario no activo (IAM_INVALID_CREDENTIALS). Mismo mensaje siempre.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /auth/change-password:
+    post:
+      operationId: changePassword
+      summary: Cambiar la propia clave (obligatorio tras una clave temporal, RN-IAM-05)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword: { type: string }
+                newPassword: { type: string, minLength: 10, description: 'Letras y numeros (RN-IAM-05)' }
+      responses:
+        '204': { description: Clave cambiada; mustChangePassword pasa a false }
+        '422': { $ref: '#/components/responses/Business' }
+  /users:
+    get:
+      operationId: listUsers
+      summary: Usuarios y accesos (ADMIN)
+      responses:
+        '200':
+          description: Usuarios
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/User' } }
+    post:
+      operationId: createUser
+      summary: Crear usuario con clave temporal (ADMIN, ADR-006). La clave se devuelve UNA vez.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewUser' }
+      responses:
+        '201':
+          description: Creado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: '#/components/schemas/User' }
+                  temporaryPassword: { type: string }
+        '409': { $ref: '#/components/responses/Business' }
+        '422': { $ref: '#/components/responses/Business' }
+  /users/{id}/activate:
+    post: { operationId: activateUser, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '204': { description: Activado } } }
+  /users/{id}/deactivate:
+    post:
+      operationId: deactivateUser
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '204': { description: Desactivado }
+        '422': { description: 'IAM_SELF_DEACTIVATE: un admin no se desactiva a si mismo' }
+  /users/{id}/reset-password:
+    post:
+      operationId: resetPassword
+      summary: Nueva clave temporal (HU-IAM-001 provisional)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Clave temporal
+          content:
+            application/json:
+              schema: { type: object, properties: { temporaryPassword: { type: string } } }
+  /users/{id}/sites:
+    put:
+      operationId: setUserSites
+      summary: Sedes que ve un usuario cliente (RN-IAM-02)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [siteIds], properties: { siteIds: { type: array, items: { type: string, format: uuid } } } }
+      responses:
+        '204': { description: Actualizado }
 components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+  responses:
+    Invalid:
+      description: Datos invalidos (VALIDATION_ERROR)
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+    Business:
+      description: Regla de negocio (IAM_*)
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
   schemas:
     LoginRequest:
       type: object
@@ -41,19 +132,44 @@ components:
         password: { type: string, minLength: 1 }
     LoginResponse:
       type: object
-      required: [accessToken, tokenType, expiresIn, role, fullName]
+      required: [accessToken, tokenType, expiresIn, role, fullName, mustChangePassword]
       properties:
         accessToken:
           type: string
           description: JWT HS256. Claims sub, role, name y, segun el rol, customerId o technicianId.
         tokenType: { type: string, const: Bearer }
         expiresIn: { type: integer, description: Segundos }
-        role: { type: string, enum: [ADMIN, TECHNICIAN, CUSTOMER] }
+        role: { $ref: '#/components/schemas/Role' }
         fullName: { type: string }
+        mustChangePassword: { type: boolean, description: 'Entro con clave temporal: debe cambiarla (ADR-006)' }
+    Role: { type: string, enum: [ADMIN, TECHNICIAN, CUSTOMER] }
+    NewUser:
+      type: object
+      required: [email, fullName, role]
+      properties:
+        email: { type: string, format: email }
+        fullName: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+        customerId: { type: [string, 'null'], format: uuid, description: 'Obligatorio si role = CUSTOMER' }
+        technicianId: { type: [string, 'null'], format: uuid, description: 'Obligatorio si role = TECHNICIAN' }
+        siteIds: { type: array, items: { type: string, format: uuid } }
+    User:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        fullName: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+        status: { type: string, enum: [INVITED, ACTIVE, INACTIVE] }
+        customerId: { type: [string, 'null'], format: uuid }
+        technicianId: { type: [string, 'null'], format: uuid }
+        siteIds: { type: array, items: { type: string, format: uuid } }
+        mustChangePassword: { type: boolean }
+        lastLoginAt: { type: [string, 'null'], format: date-time }
     ErrorEnvelope:
       type: object
       required: [code, message, details]
       properties:
-        code: { type: string, examples: [IAM_INVALID_CREDENTIALS, VALIDATION_ERROR] }
+        code: { type: string, examples: [IAM_INVALID_CREDENTIALS, VALIDATION_ERROR, IAM_EMAIL_TAKEN, IAM_WEAK_PASSWORD] }
         message: { type: string }
         details: { type: array, items: { type: string } }

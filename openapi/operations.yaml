@@ -1,0 +1,146 @@
+openapi: 3.1.0
+info:
+  title: Fumiga Plagas - operations
+  version: 0.1.0
+  description: |
+    Operacion de campo (fumiga-plagas-operations-service). Tecnicos, productos, ordenes y agenda, app del tecnico sin conexion,
+    alertas, tablero y portal del cliente. HU-ADM-006..010, 012, 015 · HU-TEC-002..010 · HU-CLI-002, 004, 005, 006.
+    Reglas RN-OPS-01..13. Publica eventos operations.* (ADR-005).
+    Los esquemas listan los campos principales; la fuente es el codigo (shortcut: completar al generar tipos con openapi-typescript).
+servers:
+  - url: http://localhost:8080/api/v1
+security:
+  - bearer: []
+tags:
+  - { name: admin, description: Solo ADMIN }
+  - { name: tecnico, description: Solo TECHNICIAN (ADR-003) }
+  - { name: cliente, description: Solo CUSTOMER, limitado a su empresa (RN-IAM-02) }
+paths:
+  /technicians:
+    get: { tags: [admin], operationId: listTechnicians, summary: 'Tecnicos con su CAP (ADMIN y SERVICE)', responses: { '200': { description: OK } } }
+    post: { tags: [admin], operationId: registerTechnician, summary: 'Registrar tecnico con su CAP (HU-ADM-006)', responses: { '201': { description: Creado } } }
+  /technicians/{id}/licenses:
+    post: { tags: [admin], operationId: renewLicense, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '201': { description: CAP renovado } } }
+  /products:
+    get: { tags: [admin], operationId: listProducts, summary: 'Productos con stock utilizable (HU-ADM-007)', responses: { '200': { description: OK } } }
+    post: { tags: [admin], operationId: registerProduct, responses: { '201': { description: Creado } } }
+  /products/{id}/lots:
+    post: { tags: [admin], operationId: addLot, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '201': { description: Lote ingresado } } }
+  /orders:
+    get:
+      tags: [admin]
+      operationId: searchOrders
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/OrderStatus' } }
+        - { name: technicianId, in: query, schema: { type: string, format: uuid } }
+        - { name: customerId, in: query, schema: { type: string, format: uuid } }
+        - { name: unassigned, in: query, schema: { type: boolean } }
+      responses: { '200': { description: Ordenes, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ServiceOrder' } } } } } }
+    post: { tags: [admin], operationId: createOrder, summary: 'Crear orden, con recurrencia (HU-ADM-008, RN-OPS-02/03/04)', responses: { '201': { description: Ordenes creadas } } }
+  /orders/{id}:
+    get: { tags: [admin], operationId: orderDetail, summary: 'Detalle con resultados de campo (ADMIN y SERVICE)', parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: OK } } }
+  /orders/{id}/assignment:
+    patch: { tags: [admin], operationId: assignOrder, summary: 'Asignar o reprogramar (HU-ADM-010)', parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: OK } } }
+  /orders/{id}/cancel:
+    post: { tags: [admin], operationId: cancelOrder, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: Cancelada } } }
+  /orders/{id}/photos:
+    post: { tags: [tecnico], operationId: uploadPhoto, summary: 'Foto (multipart, max 3 MB, idempotente por photoId)', parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '201': { description: Guardada } } }
+  /orders/{id}/photos/{photoId}:
+    get: { tags: [admin], operationId: getPhoto, parameters: [{ $ref: '#/components/parameters/Id' }, { name: photoId, in: path, required: true, schema: { type: string, format: uuid } }], responses: { '200': { description: Imagen } } }
+  /me/orders:
+    get:
+      tags: [tecnico]
+      operationId: myDay
+      summary: 'Ordenes de hoy y manana, lotes utilizables, CAP (me) y EPP por orden (ppe, RN-OPS-12)'
+      responses: { '200': { description: OK } }
+  /sync:
+    post:
+      tags: [tecnico]
+      operationId: sync
+      summary: 'Cola sin conexion (ADR-003). Una transaccion por elemento; responde ACCEPTED, DUPLICATE o REJECTED con motivo.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                items:
+                  type: array
+                  maxItems: 500
+                  items:
+                    type: object
+                    required: [clientId, type, orderId]
+                    properties:
+                      clientId: { type: string, format: uuid }
+                      type: { type: string, enum: [START, INSPECTION, SKIP_STATION, APPLICATION, NO_APPLICATION, SIGNATURE, FINALIZE] }
+                      orderId: { type: string, format: uuid }
+                      payload: { type: object }
+                      deviceTime: { type: string, format: date-time }
+      responses: { '200': { description: Resultado por elemento } }
+  /alerts:
+    get:
+      tags: [admin, cliente]
+      operationId: searchAlerts
+      summary: 'Alertas (HU-ADM-012). CUSTOMER solo las suyas.'
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [OPEN, SCHEDULED, RESOLVED] } }
+        - { name: severity, in: query, schema: { type: string, enum: [HIGH, MEDIUM, LOW] } }
+        - { name: customerId, in: query, schema: { type: string, format: uuid } }
+      responses: { '200': { description: 'Lista de { alert, overdue }' } }
+    post: { tags: [admin], operationId: createAlert, summary: 'Alerta manual', responses: { '201': { description: Creada } } }
+  /alerts/{id}/corrective-visit:
+    post: { tags: [admin], operationId: scheduleCorrectiveVisit, summary: 'Visita correctiva ligada (RN-OPS-09); al finalizarla la alerta se resuelve', parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '201': { description: Orden creada } } }
+  /alerts/{id}/resolve:
+    post: { tags: [admin], operationId: resolveAlert, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: Resuelta } } }
+  /dashboard:
+    get: { tags: [admin], operationId: dashboard, summary: 'Tablero del dia y del mes (HU-ADM-015)', responses: { '200': { description: OK } } }
+  /me/services:
+    get: { tags: [cliente], operationId: myServices, summary: 'Servicios de los ultimos 6 meses y proximos 2 (HU-CLI-002)', responses: { '200': { description: OK } } }
+  /me/services/{id}:
+    get: { tags: [cliente], operationId: myService, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: OK }, '404': { description: 'No existe o no es de su empresa' } } }
+  /me/indicators:
+    get: { tags: [cliente], operationId: myIndicators, summary: 'Capturas por sede y mes, servicios y alertas (HU-CLI-005)', responses: { '200': { description: OK } } }
+  /me/alerts:
+    post:
+      tags: [cliente]
+      operationId: requestReview
+      summary: 'Pedir revision o servicio (HU-CLI-004/006). La sede debe ser de su empresa (OPS_SITE_NOT_YOURS).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [siteId, title]
+              properties:
+                siteId: { type: string, format: uuid }
+                title: { type: string }
+                description: { type: [string, 'null'] }
+                urgent: { type: boolean, description: 'true = severidad alta (24 h)' }
+      responses: { '201': { description: Alerta creada }, '422': { description: Sede ajena } }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+  schemas:
+    OrderStatus: { type: string, enum: [SCHEDULED, EN_ROUTE, IN_PROGRESS, FINALIZED, CANCELLED] }
+    ServiceOrder:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string, examples: [OS-2026-125] }
+        customerId: { type: string, format: uuid }
+        siteId: { type: string, format: uuid }
+        site: { type: object, properties: { customerName: { type: string }, siteName: { type: string }, siteAddress: { type: string }, contactName: { type: string }, contactPhone: { type: string } } }
+        serviceType: { type: string }
+        date: { type: string, format: date }
+        slotStart: { type: string, examples: ['09:00:00'] }
+        slotEnd: { type: string }
+        technicianId: { type: [string, 'null'], format: uuid }
+        status: { $ref: '#/components/schemas/OrderStatus' }
+        scope: { type: array, items: { type: object, properties: { stationId: { type: string }, type: { type: string, enum: [EC, UV, TP] }, code: { type: string }, zone: { type: string }, qrCode: { type: string } } } }
+        plannedProducts: { type: array, items: { type: object } }
