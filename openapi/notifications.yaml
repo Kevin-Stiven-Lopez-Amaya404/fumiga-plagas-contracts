@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Fumiga Plagas - notifications
-  version: 0.1.0
+  version: 0.2.0
   description: |
     Correos por eventos (fumiga-plagas-notifications-service, ADR-007). La unica API publica son las
     preferencias de avisos del cliente (HU-CLI-007): una configuracion por EMPRESA, no por usuario,
@@ -32,7 +32,8 @@ components:
   schemas:
     Preferences:
       type: object
-      required: [enRouteEmail, certificateExpiringEmail]
+      required: [enRouteEmail, certificateExpiringEmail, monthlySummaryEmail]
       properties:
         enRouteEmail: { type: boolean, description: 'Correo "el tecnico va en camino" (evento operations.order.en-route)' }
         certificateExpiringEmail: { type: boolean, description: 'Correo "su certificado vence pronto" (evento documents.certificate.expiring, RN-DOC-07)' }
+        monthlySummaryEmail: { type: boolean, description: 'Resumen del mes anterior, el dia 1 a las 7:00 (evento operations.customer.monthly-summary)' }
