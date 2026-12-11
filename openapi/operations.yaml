@@ -98,9 +98,45 @@ paths:
   /dashboard:
     get: { tags: [admin], operationId: dashboard, summary: 'Tablero del dia y del mes (HU-ADM-015)', responses: { '200': { description: OK } } }
   /me/services:
-    get: { tags: [cliente], operationId: myServices, summary: 'Servicios de los ultimos 6 meses y proximos 2 (HU-CLI-002)', responses: { '200': { description: OK } } }
+    get:
+      tags: [cliente]
+      operationId: myServices
+      summary: 'Servicios de los ultimos 6 meses y proximos 2 (HU-CLI-002), sin cancelados, solo sus sedes'
+      responses:
+        '200':
+          description: 'La orden tal cual mas technicianName (Stitch "Mis servicios")'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  allOf:
+                    - { $ref: '#/components/schemas/ServiceOrder' }
+                    - { type: object, properties: { technicianName: { type: [string, 'null'], description: 'null si no tiene tecnico asignado' } } }
   /me/services/{id}:
     get: { tags: [cliente], operationId: myService, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: OK }, '404': { description: 'No existe o no es de su empresa' } } }
+  /me/services/{id}/rating:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [cliente]
+      operationId: myServiceRating
+      summary: Calificacion que el cliente dio al servicio
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Rating' } } } }
+        '404': { description: 'Aun no lo califica, o la orden no es de su empresa' }
+    post:
+      tags: [cliente]
+      operationId: rateService
+      summary: 'Calificar un servicio FINALIZADO, una sola vez (1 a 5 y comentario). Alimenta el promedio de 90 dias del tecnico en /dashboard.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [stars], properties: { stars: { type: integer, minimum: 1, maximum: 5 }, comment: { type: [string, 'null'], maxLength: 500 } } }
+      responses:
+        '201': { description: Calificada, content: { application/json: { schema: { $ref: '#/components/schemas/Rating' } } } }
+        '409': { description: 'OPS_RATING_EXISTS: ya estaba calificado' }
+        '422': { description: 'OPS_RATING_NOT_FINALIZED: el servicio no ha terminado' }
   /me/indicators:
     get: { tags: [cliente], operationId: myIndicators, summary: 'Capturas por sede y mes, servicios y alertas (HU-CLI-005)', responses: { '200': { description: OK } } }
   /me/alerts:
@@ -127,6 +163,13 @@ components:
   parameters:
     Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
   schemas:
+    Rating:
+      type: object
+      required: [stars, ratedAt]
+      properties:
+        stars: { type: integer, minimum: 1, maximum: 5 }
+        comment: { type: [string, 'null'] }
+        ratedAt: { type: string, format: date-time }
     OrderStatus: { type: string, enum: [SCHEDULED, EN_ROUTE, IN_PROGRESS, FINALIZED, CANCELLED] }
     ServiceOrder:
       type: object

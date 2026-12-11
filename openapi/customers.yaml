@@ -1,11 +1,12 @@
 openapi: 3.1.0
 info:
   title: Fumiga Plagas - customers
-  version: 0.1.0
+  version: 0.2.0
   description: |
-    Clientes, sedes, contactos, planes, contratos y estaciones (fumiga-plagas-customers-service). HU-ADM-003..005. Reglas RN-CUS-*.
-    Solo ADMIN, salvo GET /customers/{id} que tambien acepta el rol SERVICE (documents lee NIT y vigencia del plan, ADR-005).
-    shortcut: rutas con esquemas minimos; completar al generar tipos con openapi-typescript.
+    Clientes, sedes, contactos, planes, contratos, estaciones y plano de sede (fumiga-plagas-customers-service).
+    HU-ADM-003..005, HU-CLI-007 (perfil). Reglas RN-CUS-*.
+    Permisos: todo es ADMIN, salvo GET /customers/{id} (ADMIN o SERVICE: documents y notifications leen NIT,
+    plan y contactos, ADR-005) y GET /customers/mine (CUSTOMER, solo las sedes de su usuario, RN-IAM-02).
 servers:
   - url: http://localhost:8080/api/v1
 security:
@@ -14,28 +15,281 @@ paths:
   /customers:
     get:
       operationId: searchCustomers
+      summary: Directorio de clientes (HU-ADM-004)
       parameters:
-        - { name: q, in: query, schema: { type: string } }
-        - { name: status, in: query, schema: { type: string, enum: [ACTIVE, INACTIVE] } }
+        - { name: q, in: query, description: 'Busca en NIT o razón social', schema: { type: string } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/CustomerStatus' } }
         - { name: city, in: query, schema: { type: string } }
-      responses: { '200': { description: 'Resumen: id, nit, legalName, city, status, planName, siteCount' } }
-    post: { operationId: registerCustomer, summary: 'Cliente con sedes, contacto, plan y contrato (HU-ADM-003)', responses: { '201': { description: 'Creado: { id }' }, '409': { description: NIT repetido } } }
+      responses:
+        '200': { description: Resumen, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/CustomerSummary' } } } } }
+    post:
+      operationId: registerCustomer
+      summary: Cliente con sedes, contacto principal, plan y contrato (HU-ADM-003)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateCustomerRequest' } } }
+      responses:
+        '201': { description: Creado, content: { application/json: { schema: { type: object, required: [id], properties: { id: { type: string, format: uuid } } } } } }
+        '400': { $ref: '#/components/responses/Validation' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+  /customers/mine:
+    get:
+      operationId: myCompany
+      summary: 'Portal del cliente (CUSTOMER): su empresa, plan, contrato y solo las sedes que su usuario puede ver'
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/CustomerDetail' } } } }
+        '403': { description: No es un usuario cliente }
   /customers/{id}:
-    get: { operationId: customerDetail, summary: 'customer, sites[{site, stationCount}], contacts, contract, plan', parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: OK } } }
-    patch: { operationId: updateCustomer, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '204': { description: Actualizado } } }
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      operationId: customerDetail
+      summary: Detalle del cliente (ADMIN o SERVICE)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/CustomerDetail' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      operationId: updateCustomer
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/UpdateCustomerRequest' } } }
+      responses:
+        '204': { description: Actualizado }
+        '404': { $ref: '#/components/responses/NotFound' }
   /customers/{id}/deactivate:
-    post: { operationId: deactivateCustomer, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '204': { description: Desactivado } } }
+    post:
+      operationId: deactivateCustomer
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '204': { description: Desactivado }
+        '404': { $ref: '#/components/responses/NotFound' }
   /customers/{id}/sites:
-    post: { operationId: addSite, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '201': { description: Sede creada } } }
+    post:
+      operationId: addSite
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/SiteRequest' } } }
+      responses:
+        '201': { description: Sede creada, content: { application/json: { schema: { $ref: '#/components/schemas/Site' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
   /plans:
-    get: { operationId: listPlans, summary: 'Planes con frecuencia y vigencia del certificado', responses: { '200': { description: OK } } }
+    get:
+      operationId: listPlans
+      summary: Planes con frecuencia de visita y vigencia del certificado
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Plan' } } } } }
   /sites/{siteId}/stations:
-    get: { operationId: listStations, parameters: [{ name: siteId, in: path, required: true, schema: { type: string, format: uuid } }], responses: { '200': { description: 'Estaciones con tipo EC/UV/TP, codigo, zona y QR' } } }
-    post: { operationId: addStation, parameters: [{ name: siteId, in: path, required: true, schema: { type: string, format: uuid } }], responses: { '201': { description: Creada } } }
+    parameters: [{ $ref: '#/components/parameters/SiteId' }]
+    get:
+      operationId: listStations
+      responses:
+        '200': { description: Estaciones de la sede, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Station' } } } } }
+    post:
+      operationId: addStation
+      summary: Nueva estación; el código y el QR los asigna el servicio
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/StationRequest' } } }
+      responses:
+        '201': { description: Creada, content: { application/json: { schema: { $ref: '#/components/schemas/Station' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
   /stations/{id}:
-    patch: { operationId: updateStation, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: Actualizada } } }
+    patch:
+      operationId: updateStation
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/UpdateStationRequest' } } }
+      responses:
+        '200': { description: Actualizada, content: { application/json: { schema: { $ref: '#/components/schemas/Station' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /sites/{siteId}/floor-plan:
+    parameters: [{ $ref: '#/components/parameters/SiteId' }]
+    get:
+      operationId: getFloorPlan
+      summary: Imagen del plano de la sede (RN-CUS-06)
+      responses:
+        '200':
+          description: Imagen
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+        '404': { description: La sede no tiene plano }
+    put:
+      operationId: uploadFloorPlan
+      summary: Sube o reemplaza el plano (PNG, JPEG o WebP de hasta 5 MB, RN-CUS-06)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { type: object, required: [file], properties: { file: { type: string, format: binary } } }
+      responses:
+        '204': { description: Guardado }
+        '422': { $ref: '#/components/responses/Invalid' }
 components:
   securitySchemes:
     bearer: { type: http, scheme: bearer, bearerFormat: JWT }
   parameters:
     Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    SiteId: { name: siteId, in: path, required: true, schema: { type: string, format: uuid } }
+  responses:
+    Validation: { description: Datos con formato inválido, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+    NotFound: { description: No existe, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+    Conflict: { description: 'Choca con lo existente (p. ej. NIT repetido)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+    Invalid: { description: Rompe una regla de negocio, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  schemas:
+    ErrorEnvelope:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string, examples: [CUS_NIT_TAKEN] }
+        message: { type: string }
+        details: { type: array, items: { type: object } }
+    CustomerStatus: { type: string, enum: [ACTIVE, INACTIVE] }
+    Customer:
+      type: object
+      required: [id, nit, legalName, city, status, active]
+      properties:
+        id: { type: string, format: uuid }
+        nit: { type: object, required: [value], properties: { value: { type: string, examples: ['900.123.456-7'] } } }
+        legalName: { type: string }
+        city: { type: string }
+        sector: { type: [string, 'null'] }
+        status: { $ref: '#/components/schemas/CustomerStatus' }
+        active: { type: boolean }
+    CustomerSummary:
+      type: object
+      required: [id, nit, legalName, city, status, siteCount]
+      properties:
+        id: { type: string, format: uuid }
+        nit: { type: string }
+        legalName: { type: string }
+        city: { type: string }
+        status: { $ref: '#/components/schemas/CustomerStatus' }
+        planName: { type: [string, 'null'] }
+        siteCount: { type: integer }
+    Site:
+      type: object
+      required: [id, customerId, name, address]
+      properties:
+        id: { type: string, format: uuid }
+        customerId: { type: string, format: uuid }
+        name: { type: string }
+        address: { type: string }
+        city: { type: [string, 'null'] }
+        propertyType: { type: [string, 'null'] }
+    Contact:
+      type: object
+      required: [id, customerId, fullName, email, primary]
+      properties:
+        id: { type: string, format: uuid }
+        customerId: { type: string, format: uuid }
+        fullName: { type: string }
+        role: { type: [string, 'null'] }
+        email: { type: string, format: email }
+        phone: { type: [string, 'null'] }
+        primary: { type: boolean }
+    Contract:
+      type: object
+      required: [id, customerId, planId, monthlyFeeCop, startsOn, endsOn, status]
+      properties:
+        id: { type: string, format: uuid }
+        customerId: { type: string, format: uuid }
+        planId: { type: string, format: uuid }
+        monthlyFeeCop: { type: integer, format: int64 }
+        startsOn: { type: string, format: date }
+        endsOn: { type: string, format: date }
+        status: { type: string, enum: [ACTIVE, ENDED] }
+    Plan:
+      type: object
+      required: [id, code, name, frequency, certificateValidityDays, baseFeeCop]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string, examples: [PREMIUM_INDUSTRIAL] }
+        name: { type: string }
+        frequency: { type: string, enum: [WEEKLY, BIWEEKLY, MONTHLY] }
+        certificateValidityDays: { type: integer, examples: [180] }
+        baseFeeCop: { type: integer, format: int64 }
+    CustomerDetail:
+      type: object
+      required: [customer, sites, contacts]
+      properties:
+        customer: { $ref: '#/components/schemas/Customer' }
+        sites:
+          type: array
+          items: { type: object, required: [site, stationCount], properties: { site: { $ref: '#/components/schemas/Site' }, stationCount: { type: integer } } }
+        contacts: { type: array, items: { $ref: '#/components/schemas/Contact' } }
+        contract: { oneOf: [{ $ref: '#/components/schemas/Contract' }, { type: 'null' }] }
+        plan: { oneOf: [{ $ref: '#/components/schemas/Plan' }, { type: 'null' }] }
+    StationType: { type: string, enum: [EC, UV, TP], description: 'EC cebo roedores, UV luz UV voladores, TP pegamento rastreros' }
+    StationStatus: { type: string, enum: [ACTIVE, DAMAGED, MISSING, RETIRED] }
+    Station:
+      type: object
+      required: [id, siteId, type, code, qrCode, status]
+      properties:
+        id: { type: string, format: uuid }
+        siteId: { type: string, format: uuid }
+        type: { $ref: '#/components/schemas/StationType' }
+        code: { type: string, examples: [EC-01] }
+        zone: { type: [string, 'null'] }
+        locationDetail: { type: [string, 'null'] }
+        qrCode: { type: string }
+        status: { $ref: '#/components/schemas/StationStatus' }
+        mapX: { type: [integer, 'null'], description: 'Posición en el plano, por mil (0-1000)' }
+        mapY: { type: [integer, 'null'], description: 'Posición en el plano, por mil (0-1000)' }
+    SiteRequest:
+      type: object
+      required: [name, address]
+      properties:
+        name: { type: string }
+        address: { type: string }
+        city: { type: string }
+        propertyType: { type: string }
+    ContactRequest:
+      type: object
+      required: [fullName, email]
+      properties:
+        fullName: { type: string }
+        role: { type: string }
+        email: { type: string, format: email }
+        phone: { type: string }
+    CreateCustomerRequest:
+      type: object
+      required: [nit, legalName, city, sites, contact, planCode, monthlyFeeCop, startsOn, endsOn]
+      properties:
+        nit: { type: string }
+        legalName: { type: string }
+        city: { type: string }
+        sector: { type: string }
+        sites: { type: array, minItems: 1, items: { $ref: '#/components/schemas/SiteRequest' } }
+        contact: { $ref: '#/components/schemas/ContactRequest' }
+        planCode: { type: string }
+        monthlyFeeCop: { type: integer, format: int64, minimum: 1 }
+        startsOn: { type: string, format: date }
+        endsOn: { type: string, format: date }
+    UpdateCustomerRequest:
+      type: object
+      required: [legalName, city]
+      properties:
+        legalName: { type: string }
+        city: { type: string }
+        sector: { type: string }
+    StationRequest:
+      type: object
+      required: [type]
+      properties:
+        type: { $ref: '#/components/schemas/StationType' }
+        zone: { type: string }
+        locationDetail: { type: string }
+        mapX: { type: integer }
+        mapY: { type: integer }
+    UpdateStationRequest:
+      type: object
+      properties:
+        status: { $ref: '#/components/schemas/StationStatus' }
+        zone: { type: string }
+        locationDetail: { type: string }
+        mapX: { type: integer }
+        mapY: { type: integer }

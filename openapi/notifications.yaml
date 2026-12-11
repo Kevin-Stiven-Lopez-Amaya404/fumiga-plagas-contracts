@@ -1,0 +1,38 @@
+openapi: 3.1.0
+info:
+  title: Fumiga Plagas - notifications
+  version: 0.1.0
+  description: |
+    Correos por eventos (fumiga-plagas-notifications-service, ADR-007). La unica API publica son las
+    preferencias de avisos del cliente (HU-CLI-007): una configuracion por EMPRESA, no por usuario,
+    porque los correos van a los contactos de la empresa. Sin configuracion guardada = todo encendido.
+    Solo rol CUSTOMER (la empresa sale del JWT); otro rol -> 403.
+servers:
+  - url: http://localhost:8080/api/v1
+security:
+  - bearer: []
+paths:
+  /notifications/preferences:
+    get:
+      operationId: getNotificationPreferences
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Preferences' } } } }
+        '403': { description: No es un usuario cliente }
+    put:
+      operationId: saveNotificationPreferences
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/Preferences' } } }
+      responses:
+        '200': { description: Guardadas, content: { application/json: { schema: { $ref: '#/components/schemas/Preferences' } } } }
+        '403': { description: No es un usuario cliente }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    Preferences:
+      type: object
+      required: [enRouteEmail, certificateExpiringEmail]
+      properties:
+        enRouteEmail: { type: boolean, description: 'Correo "el tecnico va en camino" (evento operations.order.en-route)' }
+        certificateExpiringEmail: { type: boolean, description: 'Correo "su certificado vence pronto" (evento documents.certificate.expiring, RN-DOC-07)' }
