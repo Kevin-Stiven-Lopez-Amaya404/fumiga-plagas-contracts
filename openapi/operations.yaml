@@ -137,6 +137,32 @@ paths:
         '201': { description: Calificada, content: { application/json: { schema: { $ref: '#/components/schemas/Rating' } } } }
         '409': { description: 'OPS_RATING_EXISTS: ya estaba calificado' }
         '422': { description: 'OPS_RATING_NOT_FINALIZED: el servicio no ha terminado' }
+  /me/orders/{id}/survey:
+    get:
+      tags: [tecnico]
+      operationId: surveyLink
+      summary: 'Enlace firmado de la encuesta de una orden del tecnico, con el contacto, para mandarlo por WhatsApp (cliente 2026-12-12)'
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses: { '200': { description: '{ url, contactName, contactPhone, customerName }' }, '404': { description: No es una orden del tecnico } }
+  /surveys/{token}:
+    parameters: [{ name: token, in: path, required: true, schema: { type: string }, description: 'ordenId.firma (HMAC-SHA256 del secreto compartido)' }]
+    get:
+      tags: [publico]
+      operationId: getSurvey
+      summary: 'Encuesta publica, sin sesion: datos del servicio finalizado y si ya fue calificado. 404 OPS_SURVEY_NOT_FOUND si la firma no vale o la orden no esta finalizada.'
+      security: []
+      responses: { '200': { description: '{ orderCode, customerName, siteName, date, technicianName, rated }' }, '404': { description: No existe } }
+    post:
+      tags: [publico]
+      operationId: answerSurvey
+      summary: 'Responder la encuesta (1 a 5 y comentario de hasta 500), una vez por servicio sumando la app. 409 OPS_RATING_EXISTS si ya se califico. El correo con el enlace lo envia notifications-service al recibir operations.order.finalized.'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [stars], properties: { stars: { type: integer, minimum: 1, maximum: 5 }, comment: { type: string, maxLength: 500 } } }
+      responses: { '201': { description: Guardada }, '404': { description: No existe }, '409': { description: Ya calificado } }
   /me/indicators:
     get: { tags: [cliente], operationId: myIndicators, summary: 'Capturas por sede y mes, servicios y alertas (HU-CLI-005)', responses: { '200': { description: OK } } }
   /me/alerts:
