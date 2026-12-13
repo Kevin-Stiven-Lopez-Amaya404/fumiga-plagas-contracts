@@ -54,8 +54,8 @@ paths:
       operationId: setOrderPrice
       summary: 'Valor del servicio antes de IVA (cobro por servicio, 2026-12-13)'
       description: >-
-        Body { priceCop: entero >= 0 }. Se cambia libremente hasta finalizar; en una orden FINALIZADA solo si aun no tenia
-        valor (la cuenta de cobro ya salio con el valor anterior); en una cancelada nunca (409 OPS_PRICE_LOCKED).
+        Body { priceCop: entero >= 0 }. Se cambia mientras la orden no este cancelada (409 OPS_PRICE_LOCKED). Si la orden ya se
+        cobro, billing solo emite otra cuenta cuando la anterior fue anulada (corregir un valor = anular y volver a poner el valor).
         Publica operations.order.priced { orderId, priceCop, status }. El detalle (GET /orders/{id}) trae priceCop (null si no tiene).
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses: { '200': { description: OK }, '409': { description: Orden cancelada o ya cobrada } }

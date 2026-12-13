@@ -6,7 +6,7 @@ info:
     Cuentas de cobro y pagos (fumiga-plagas-billing-service). HU-ADM-013. No es factura electronica DIAN (RN-BIL-03).
     COBRO POR SERVICIO (dueño, 2026-12-13; reemplaza el cobro mensual por contrato): al finalizar una orden con valor
     (o al ponerle valor a una orden ya finalizada) billing emite UNA cuenta de cobro para esa orden (evento
-    operations.order.finalized / operations.order.priced; idempotente por orderId). IVA 19 % solo si el cliente tiene
+    operations.order.finalized / operations.order.priced; una sola cuenta viva por orderId: anulada, se puede volver a cobrar). IVA 19 % solo si el cliente tiene
     chargesVat (RN-BIL-04 ajustada); 30 dias para pagar (RN-BIL-05). Los pagos los registra la oficina (ADMIN).
 servers:
   - url: http://localhost:8080/api/v1
