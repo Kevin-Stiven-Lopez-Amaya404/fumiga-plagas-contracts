@@ -83,7 +83,7 @@ paths:
                     required: [clientId, type, orderId]
                     properties:
                       clientId: { type: string, format: uuid }
-                      type: { type: string, enum: [START, INSPECTION, SKIP_STATION, APPLICATION, NO_APPLICATION, SIGNATURE, FINALIZE] }
+                      type: { type: string, enum: [START, INSPECTION, SKIP_STATION, APPLICATION, NO_APPLICATION, SIGNATURE, FINDINGS, FINALIZE] }
                       orderId: { type: string, format: uuid }
                       payload:
                         type: object
@@ -96,6 +96,9 @@ paths:
                           el servidor agrega catchRange ('0'|'1-25'|'26-50'|'51-75'|'76-100'|'100+') segun el total.
                           TP { cockroaches, ants, spiders, others }. Todas: structuralBreach opcional.
                           Apps viejas: EC con baitConsumptionPct y rodentCaptured siguen aceptadas.
+                          Formato FMP-SST-F-037: APPLICATION = { lotId, quantity (dosis), area? (sitio), targetPest?, method?,
+                          controlType?: CHEMICAL|PHYSICAL }. SIGNATURE = { signer, signerName, signerRole?, signerDocument? (cedula), svgPath }.
+                          FINDINGS = { infestationLevel: HIGH|MEDIUM|LOW|NONE, findings? (hasta 2000) }; el detalle de la orden la devuelve en findings.
                       deviceTime: { type: string, format: date-time }
       responses: { '200': { description: Resultado por elemento } }
   /alerts:
@@ -197,7 +200,7 @@ components:
         customerId: { type: string, format: uuid }
         siteId: { type: string, format: uuid }
         site: { type: object, properties: { customerName: { type: string }, siteName: { type: string }, siteAddress: { type: string }, contactName: { type: string }, contactPhone: { type: string } } }
-        serviceType: { type: string }
+        serviceType: { type: string, maxLength: 250, description: 'Tipos del formato FMP-SST-F-037 separados por coma (p. ej. "Control general, Desratizacion")' }
         date: { type: string, format: date }
         slotStart: { type: string, examples: ['09:00:00'] }
         slotEnd: { type: string }
