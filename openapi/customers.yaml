@@ -169,20 +169,27 @@ components:
     CustomerStatus: { type: string, enum: [ACTIVE, INACTIVE] }
     Customer:
       type: object
-      required: [id, nit, legalName, city, status, active]
+      required: [id, kind, nit, legalName, city, status, active, chargesVat]
       properties:
         id: { type: string, format: uuid }
+        kind: { $ref: '#/components/schemas/CustomerKind' }
+        chargesVat: { type: boolean }
         nit: { type: object, required: [value], properties: { value: { type: string, examples: ['900.123.456-7'] } } }
         legalName: { type: string }
         city: { type: string }
         sector: { type: [string, 'null'] }
         status: { $ref: '#/components/schemas/CustomerStatus' }
         active: { type: boolean }
+    CustomerKind:
+      type: string
+      enum: [COMPANY, PERSON]
+      description: Empresa (NIT) o persona (cédula), p. ej. una casa que se fumiga una sola vez.
     CustomerSummary:
       type: object
-      required: [id, nit, legalName, city, status, siteCount]
+      required: [id, kind, nit, legalName, city, status, siteCount]
       properties:
         id: { type: string, format: uuid }
+        kind: { $ref: '#/components/schemas/CustomerKind' }
         nit: { type: string }
         legalName: { type: string }
         city: { type: string }
@@ -276,16 +283,21 @@ components:
         phone: { type: string }
     CreateCustomerRequest:
       type: object
-      required: [nit, legalName, city, sites, contact, planCode, monthlyFeeCop, startsOn, endsOn]
+      required: [nit, legalName, city, sites, contact]
+      description: |
+        Cobro por servicio (dueño, 2026-12-13): el plan y el contrato mensual son OPCIONALES. Si se manda planCode,
+        también van monthlyFeeCop, startsOn y endsOn. Una persona (casa) se registra con kind PERSON y su cédula en nit.
       properties:
-        nit: { type: string }
+        kind: { $ref: '#/components/schemas/CustomerKind' }
+        nit: { type: string, description: 'NIT (NNN.NNN.NNN-D) si es empresa; cédula (5 a 12 dígitos) si es persona' }
+        chargesVat: { type: boolean, description: 'Se le suma IVA 19 % al cobro de cada servicio. Por defecto: empresa sí, persona no.' }
         legalName: { type: string }
         city: { type: string }
         sector: { type: string }
         sites: { type: array, minItems: 1, items: { $ref: '#/components/schemas/SiteRequest' } }
         contact: { $ref: '#/components/schemas/ContactRequest' }
-        planCode: { type: string }
-        monthlyFeeCop: { type: integer, format: int64, minimum: 1 }
+        planCode: { type: [string, 'null'] }
+        monthlyFeeCop: { type: [integer, 'null'], format: int64, minimum: 1 }
         startsOn: { type: string, format: date }
         endsOn: { type: string, format: date }
     UpdateCustomerRequest:
@@ -295,6 +307,7 @@ components:
         legalName: { type: string }
         city: { type: string }
         sector: { type: string }
+        chargesVat: { type: boolean, description: 'Sin enviar: no cambia' }
     StationRequest:
       type: object
       required: [type]

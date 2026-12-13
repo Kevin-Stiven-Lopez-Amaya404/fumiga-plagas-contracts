@@ -38,9 +38,27 @@ paths:
         - { name: customerId, in: query, schema: { type: string, format: uuid } }
         - { name: unassigned, in: query, schema: { type: boolean } }
       responses: { '200': { description: Ordenes, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ServiceOrder' } } } } } }
-    post: { tags: [admin], operationId: createOrder, summary: 'Crear orden, con recurrencia (HU-ADM-008, RN-OPS-02/03/04)', responses: { '201': { description: Ordenes creadas } } }
+    post:
+      tags: [admin]
+      operationId: createOrder
+      summary: 'Crear orden, con recurrencia (HU-ADM-008, RN-OPS-02/03/04)'
+      description: >-
+        Cobro por servicio (2026-12-13): priceCop (opcional, entero >= 0, antes de IVA) es el valor de ESTE servicio; con
+        recurrencia, cada orden lleva el mismo valor. El tecnico nunca lo ve (/me/* no lo incluye).
+      responses: { '201': { description: Ordenes creadas } }
   /orders/{id}:
     get: { tags: [admin], operationId: orderDetail, summary: 'Detalle con resultados de campo (ADMIN y SERVICE)', parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: OK } } }
+  /orders/{id}/price:
+    put:
+      tags: [admin]
+      operationId: setOrderPrice
+      summary: 'Valor del servicio antes de IVA (cobro por servicio, 2026-12-13)'
+      description: >-
+        Body { priceCop: entero >= 0 }. Se cambia libremente hasta finalizar; en una orden FINALIZADA solo si aun no tenia
+        valor (la cuenta de cobro ya salio con el valor anterior); en una cancelada nunca (409 OPS_PRICE_LOCKED).
+        Publica operations.order.priced { orderId, priceCop, status }. El detalle (GET /orders/{id}) trae priceCop (null si no tiene).
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses: { '200': { description: OK }, '409': { description: Orden cancelada o ya cobrada } }
   /orders/{id}/assignment:
     patch: { tags: [admin], operationId: assignOrder, summary: 'Asignar o reprogramar (HU-ADM-010)', parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: OK } } }
   /orders/{id}/cancel:
