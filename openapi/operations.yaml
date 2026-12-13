@@ -77,7 +77,14 @@ paths:
                       clientId: { type: string, format: uuid }
                       type: { type: string, enum: [START, INSPECTION, SKIP_STATION, APPLICATION, NO_APPLICATION, SIGNATURE, FINALIZE] }
                       orderId: { type: string, format: uuid }
-                      payload: { type: object }
+                      payload:
+                        type: object
+                        description: >-
+                          INSPECTION = { stationId, data, observation }. data segun el tipo (RN-OPS-05):
+                          EC { baitConsumptionPct: 0|25|50|75|100, evidence: NONE|ALIVE|DEAD|TRACES|GNAWED, baitReplaced, stationStatus };
+                          el servidor deriva rodentCaptured (ALIVE o DEAD). UV { catchRange: '0'|'1-25'|'26-50'|'51-75'|'76-100'|'100+', lampStatus }.
+                          TP { cockroaches, ants, spiders, others }. Todas: structuralBreach opcional.
+                          Apps viejas: EC con rodentCaptured y UV con conteos por especie siguen aceptadas.
                       deviceTime: { type: string, format: date-time }
       responses: { '200': { description: Resultado por elemento } }
   /alerts:
@@ -96,7 +103,7 @@ paths:
   /alerts/{id}/resolve:
     post: { tags: [admin], operationId: resolveAlert, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: Resuelta } } }
   /dashboard:
-    get: { tags: [admin], operationId: dashboard, summary: 'Tablero del dia y del mes (HU-ADM-015)', responses: { '200': { description: OK } } }
+    get: { tags: [admin], operationId: dashboard, summary: 'Tablero del dia y del mes (HU-ADM-015). uvRanges = [{ range, lamps }] del mes, en el orden de catchRange', responses: { '200': { description: OK } } }
   /me/services:
     get:
       tags: [cliente]
@@ -138,7 +145,7 @@ paths:
         '409': { description: 'OPS_RATING_EXISTS: ya estaba calificado' }
         '422': { description: 'OPS_RATING_NOT_FINALIZED: el servicio no ha terminado' }
   /me/indicators:
-    get: { tags: [cliente], operationId: myIndicators, summary: 'Capturas por sede y mes, servicios y alertas (HU-CLI-005)', responses: { '200': { description: OK } } }
+    get: { tags: [cliente], operationId: myIndicators, summary: 'Capturas por sede y mes, servicios y alertas (HU-CLI-005). uvRanges = [{ range, lamps }] del mes', responses: { '200': { description: OK } } }
   /me/alerts:
     post:
       tags: [cliente]
