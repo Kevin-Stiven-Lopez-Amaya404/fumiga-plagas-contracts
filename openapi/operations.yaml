@@ -98,7 +98,7 @@ paths:
                           Apps viejas: EC con baitConsumptionPct y rodentCaptured siguen aceptadas.
                           Formato FMP-SST-F-037: APPLICATION = { lotId, quantity (dosis), area? (sitio), targetPest?, method?,
                           controlType?: CHEMICAL|PHYSICAL }. SIGNATURE = { signer, signerName, signerRole?, signerDocument? (cedula), svgPath }.
-                          FINDINGS = { infestationLevel: HIGH|MEDIUM|LOW|NONE, findings? (hasta 2000) }; el detalle de la orden la devuelve en findings.
+                          FINDINGS = { infestationLevel: HIGH|MEDIUM|LOW|NONE, findings? (hasta 2000) }; el detalle de la orden la devuelve en visit { infestationLevel, findings, startedAt, finalizedAt }.
                       deviceTime: { type: string, format: date-time }
       responses: { '200': { description: Resultado por elemento } }
   /alerts:
