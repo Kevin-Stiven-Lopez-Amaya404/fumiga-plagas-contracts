@@ -49,6 +49,14 @@ paths:
     post: { tags: [tecnico], operationId: uploadPhoto, summary: 'Foto (multipart, max 3 MB, idempotente por photoId)', parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '201': { description: Guardada } } }
   /orders/{id}/photos/{photoId}:
     get: { tags: [admin], operationId: getPhoto, parameters: [{ $ref: '#/components/parameters/Id' }, { name: photoId, in: path, required: true, schema: { type: string, format: uuid } }], responses: { '200': { description: Imagen } } }
+  /me/last-readings:
+    get:
+      tags: [technician]
+      operationId: myLastReadings
+      summary: >-
+        FMP-SST-F-036: por cada estacion de cebo de las ordenes del tecnico (hoy y manana), lo que dejo la ultima visita
+        finalizada: [{ stationId, baitInitialG, rodenticide, rodenticideSince }] para precargar la inspeccion.
+      responses: { '200': { description: OK } }
   /me/orders:
     get:
       tags: [tecnico]
@@ -77,7 +85,17 @@ paths:
                       clientId: { type: string, format: uuid }
                       type: { type: string, enum: [START, INSPECTION, SKIP_STATION, APPLICATION, NO_APPLICATION, SIGNATURE, FINALIZE] }
                       orderId: { type: string, format: uuid }
-                      payload: { type: object }
+                      payload:
+                        type: object
+                        description: >-
+                          INSPECTION = { stationId, data, observation }. data segun el tipo (RN-OPS-05):
+                          EC (formato FMP-SST-F-036) { baitInitialG, baitFinalG (gramos, 0-2000; el servidor calcula baitConsumptionPct),
+                          evidence: NONE|ALIVE|DEAD|TRACES|GNAWED, baitReplaced, baitNewG?, rodenticide?, rodenticideSince? (AAAA-MM-DD),
+                          stationStatus: GOOD|LOOSE|DAMAGED|MISSING|REPLACED }; el servidor deriva rodentCaptured (ALIVE o DEAD).
+                          UV (formato FMP-SST-F-034) { flies, mosquitoes, midges, moths, wasps, others, unitCleaned?, lampStatus };
+                          el servidor agrega catchRange ('0'|'1-25'|'26-50'|'51-75'|'76-100'|'100+') segun el total.
+                          TP { cockroaches, ants, spiders, others }. Todas: structuralBreach opcional.
+                          Apps viejas: EC con baitConsumptionPct y rodentCaptured siguen aceptadas.
                       deviceTime: { type: string, format: date-time }
       responses: { '200': { description: Resultado por elemento } }
   /alerts:
@@ -96,7 +114,7 @@ paths:
   /alerts/{id}/resolve:
     post: { tags: [admin], operationId: resolveAlert, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: Resuelta } } }
   /dashboard:
-    get: { tags: [admin], operationId: dashboard, summary: 'Tablero del dia y del mes (HU-ADM-015)', responses: { '200': { description: OK } } }
+    get: { tags: [admin], operationId: dashboard, summary: 'Tablero del dia y del mes (HU-ADM-015). uvRanges = [{ range, lamps }] del mes, en el orden de catchRange', responses: { '200': { description: OK } } }
   /me/services:
     get:
       tags: [cliente]
@@ -138,7 +156,7 @@ paths:
         '409': { description: 'OPS_RATING_EXISTS: ya estaba calificado' }
         '422': { description: 'OPS_RATING_NOT_FINALIZED: el servicio no ha terminado' }
   /me/indicators:
-    get: { tags: [cliente], operationId: myIndicators, summary: 'Capturas por sede y mes, servicios y alertas (HU-CLI-005)', responses: { '200': { description: OK } } }
+    get: { tags: [cliente], operationId: myIndicators, summary: 'Capturas por sede y mes, servicios y alertas (HU-CLI-005). uvRanges = [{ range, lamps }] del mes', responses: { '200': { description: OK } } }
   /me/alerts:
     post:
       tags: [cliente]
