@@ -44,6 +44,15 @@ paths:
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
         '200': { description: PDF, content: { application/pdf: { schema: { type: string, format: binary } } } }
+  /certificates/{id}/forms:
+    get:
+      operationId: getServiceForms
+      summary: >-
+        Formatos en papel del cliente llenos con el servicio (mismos permisos que el certificado): FMP-SST-F-037 orden de servicio,
+        F-036 control de roedores (si hubo cebos) y F-034 insectos voladores (si hubo lamparas).
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: PDF, content: { application/pdf: { schema: { type: string, format: binary } } } }
   /certificates/issue:
     post:
       operationId: issueCertificate
