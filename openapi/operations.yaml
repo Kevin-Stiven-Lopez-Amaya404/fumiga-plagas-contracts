@@ -132,7 +132,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, required: [stars], properties: { stars: { type: integer, minimum: 1, maximum: 5 }, comment: { type: [string, 'null'], maxLength: 500 } } }
+            schema: { type: object, required: [stars], properties: { stars: { type: integer, minimum: 1, maximum: 5 }, comment: { type: [string, 'null'], maxLength: 500 }, liked: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/SurveyAspect' } }, improve: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/SurveyAspect' } } } }
       responses:
         '201': { description: Calificada, content: { application/json: { schema: { $ref: '#/components/schemas/Rating' } } } }
         '409': { description: 'OPS_RATING_EXISTS: ya estaba calificado' }
@@ -161,8 +161,16 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, required: [stars], properties: { stars: { type: integer, minimum: 1, maximum: 5 }, comment: { type: string, maxLength: 500 } } }
+            schema: { type: object, required: [stars], properties: { stars: { type: integer, minimum: 1, maximum: 5 }, comment: { type: string, maxLength: 500 }, liked: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/SurveyAspect' } }, improve: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/SurveyAspect' } } } }
       responses: { '201': { description: Guardada }, '404': { description: No existe }, '409': { description: Ya calificado } }
+  /dashboard/satisfaction:
+    get:
+      tags: [admin]
+      operationId: satisfaction
+      summary: >-
+        Encuesta de satisfaccion de los ultimos 90 dias: { responses, average, liked: { ASPECTO: n }, improve: { ASPECTO: n },
+        latest: [{ orderCode, customerName, technicianName, stars, liked, improve, comment, ratedAt }] (10 mas recientes) }
+      responses: { '200': { description: OK } }
   /me/indicators:
     get: { tags: [cliente], operationId: myIndicators, summary: 'Capturas por sede y mes, servicios y alertas (HU-CLI-005)', responses: { '200': { description: OK } } }
   /me/alerts:
@@ -195,7 +203,13 @@ components:
       properties:
         stars: { type: integer, minimum: 1, maximum: 5 }
         comment: { type: [string, 'null'] }
+        liked: { type: array, items: { $ref: '#/components/schemas/SurveyAspect' } }
+        improve: { type: array, items: { $ref: '#/components/schemas/SurveyAspect' } }
         ratedAt: { type: string, format: date-time }
+    SurveyAspect:
+      type: string
+      description: 'Que le gusto / que mejorar (dueño 2026-12-13): puntualidad, atencion del tecnico, explicacion, orden y limpieza, resultado'
+      enum: [PUNCTUALITY, TECHNICIAN, EXPLANATION, CLEANLINESS, RESULT]
     OrderStatus: { type: string, enum: [SCHEDULED, EN_ROUTE, IN_PROGRESS, FINALIZED, CANCELLED] }
     ServiceOrder:
       type: object
