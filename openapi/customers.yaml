@@ -219,12 +219,12 @@ components:
         primary: { type: boolean }
     Contract:
       type: object
-      required: [id, customerId, planId, monthlyFeeCop, startsOn, endsOn, status]
+      required: [id, customerId, planId, startsOn, endsOn, status]
       properties:
         id: { type: string, format: uuid }
         customerId: { type: string, format: uuid }
         planId: { type: string, format: uuid }
-        monthlyFeeCop: { type: integer, format: int64 }
+        monthlyFeeCop: { type: [integer, 'null'], format: int64, deprecated: true, description: 'Obsoleto (dueño 2026-12-13): el valor lo pone el administrador en cada orden. Null en contratos nuevos.' }
         startsOn: { type: string, format: date }
         endsOn: { type: string, format: date }
         status: { type: string, enum: [ACTIVE, ENDED] }
@@ -285,8 +285,8 @@ components:
       type: object
       required: [nit, legalName, city, sites, contact]
       description: |
-        Cobro por servicio (dueño, 2026-12-13): el plan y el contrato mensual son OPCIONALES. Si se manda planCode,
-        también van monthlyFeeCop, startsOn y endsOn. Una persona (casa) se registra con kind PERSON y su cédula en nit.
+        Cobro por servicio (dueño, 2026-12-13): el plan y el contrato son OPCIONALES y no llevan cuota:
+        el valor lo pone el administrador en cada orden (PUT /orders/{id}/price). Si se manda planCode, también van startsOn y endsOn. Una persona (casa) se registra con kind PERSON y su cédula en nit.
       properties:
         kind: { $ref: '#/components/schemas/CustomerKind' }
         nit: { type: string, description: 'NIT (NNN.NNN.NNN-D) si es empresa; cédula (5 a 12 dígitos) si es persona' }
@@ -297,7 +297,7 @@ components:
         sites: { type: array, minItems: 1, items: { $ref: '#/components/schemas/SiteRequest' } }
         contact: { $ref: '#/components/schemas/ContactRequest' }
         planCode: { type: [string, 'null'] }
-        monthlyFeeCop: { type: [integer, 'null'], format: int64, minimum: 1 }
+        monthlyFeeCop: { type: [integer, 'null'], format: int64, minimum: 1, deprecated: true, description: 'Obsoleto: se acepta pero ya no se pide.' }
         startsOn: { type: string, format: date }
         endsOn: { type: string, format: date }
     UpdateCustomerRequest:
